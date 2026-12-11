@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Thème du jour</title>
+<style>
+  :root { --bg:#191410; --card:#241c16; --accent:#f2a25c; --text:#f3e9dc; --muted:#b8a48e; font-family:Georgia,"Times New Roman",serif; }
+  body { background:var(--bg); color:var(--text); margin:0; }
+  main { max-width:640px; margin:0 auto; padding:14px 16px; }
+  h1 { font-size:15px; letter-spacing:2px; text-transform:uppercase; color:var(--accent); margin:0 0 4px; }
+  #wheel { display:flex; justify-content:center; }
+  #wheel svg { width:100%; max-width:360px; height:auto; }
+  .label { color:var(--muted); font-size:12px; margin-top:5px; text-align:center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Thème du jour</h1>
+  <div id="wheel"></div>
+  <div class="label">℞ = rétrograde · positions géocentriques, précision ≈ 1° · sans ascendant</div>
+</main>
+<script>
+const RAD = Math.PI / 180;
+const SIGNS = [
+  { n:"Bélier", s:"♈" }, { n:"Taureau", s:"♉" }, { n:"Gémeaux", s:"♊" }, { n:"Cancer", s:"♋" },
+  { n:"Lion", s:"♌" }, { n:"Vierge", s:"♍" }, { n:"Balance", s:"♎" }, { n:"Scorpion", s:"♏" },
+  { n:"Sagittaire", s:"♐" }, { n:"Capricorne", s:"♑" }, { n:"Verseau", s:"♒" }, { n:"Poissons", s:"♓" }
+];
+
+function eccAnom(Mdeg, e) {
+  const M = (((Mdeg % 360) + 360) % 360) * RAD;
+  let E = M + e * Math.sin(M) * (1 + e * Math.cos(M));
+  for (let k = 0; k < 6; k++) E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+  return E;
+}
+const EL = {
+  sun:  { w:d=>282.9404+4.70935e-5*d, a:()=>1, e:d=>0.016709-1.151e-9*d, M:d=>356.0470+0.9856002585*d },
+  moon: { N:d=>125.1228-0.0529538083*d, i:()=>5.1454, w:d=>318.0634+0.1643573223*d, a:()=>60.2666, e:()=>0.054900, M:d=>115.3654+13.0649929509*d },
+  mercury:{ N:d=>48.3313+3.24587e-5*d, i:d=>7.0047+5.00e-8*d, w:d=>29.1241+1.01444e-5*d, a:()=>0.387098, e:d=>0.205635+5.59e-10*d, M:d=>168.6562+4.0923344368*d },
+  venus:{ N:d=>76.6799+2.46590e-5*d, i:d=>3.3946+2.75e-8*d, w:d=>54.8910+1.38374e-5*d, a:()=>0.723330, e:d=>0.006773-1.302e-9*d, M:d=>48.0052+1.6021302244*d },
+  mars: { N:d=>49.5574+2.11081e-5*d, i:d=>1.8497-1.78e-8*d, w:d=>286.5016+2.92961e-5*d, a:()=>1.523688, e:d=>0.093405+2.516e-9*d, M:d=>18.6021+0.5240207766*d },
+  jupiter:{ N:d=>100.4542+2.76854e-5*d, i:d=>1.3030-1.557e-7*d, w:d=>273.8777+1.64505e-5*d, a:()=>5.20256, e:d=>0.048498+4.469e-9*d, M:d=>19.8950+0.0830853001*d },
+  saturn:{ N:d=>113.6634+2.38980e-5*d, i:d=>2.4886-1.081e-7*d, w:d=>339.3939+2.97661e-5*d, a:()=>9.55475, e:d=>0.055546-9.499e-9*d, M:d=>316.9670+0.0334442282*d },
+  uranus:{ N:d=>74.0005+1.3978e-5*d, i:d=>0.7733+1.9e-8*d, w:d=>96.6612+3.0565e-5*d, a:d=>19.18171-1.55e-8*d, e:d=>0.047318+7.45e-9*d, M:d=>142.5905+0.011725806*d },
+  neptune:{ N:d=>131.7806+3.0173e-5*d, i:d=>1.7700-2.55e-7*d, w:d=>272.8461-6.027e-6*d, a:d=>30.05826+3.313e-8*d, e:d=>0.008606+2.15e-9*d, M:d=>260.2471+0.005995147*d },
+  pluto:{ N:()=>110.3039, i:()=>17.1329, w:()=>224.0689, a:()=>39.4821, e:()=>0.2490, M:d=>14.86+0.0039754*d }
+};
+
+function orbXYZ(el, d) {
+  const N = el.N(d) * RAD, i = el.i(d) * RAD, w = el.w(d) * RAD;
+  const a = el.a(d), e = el.e(d);
+  const E = eccAnom(el.M(d), e);
+  const xv = a * (Math.cos(E) - e), yv = a * Math.sqrt(1 - e * e) * Math.sin(E);
+  const v = Math.atan2(yv, xv), r = Math.sqrt(xv * xv + yv * yv);
+  const u = v + w;
+  return { x: r * (Math.cos(N) * Math.cos(u) - Math.sin(N) * Math.sin(u) * Math.cos(i)),
+           y: r * (Math.sin(N) * Math.cos(u) + Math.cos(N) * Math.sin(u) * Math.cos(i)),
+           z: r * Math.sin(u) * Math.sin(i) };
+}
+function sunVec(d) {
+  const el = EL.sun, e = el.e(d);
+  const E = eccAnom(el.M(d), e);
+  const xv = Math.cos(E) - e, yv = Math.sqrt(1 - e * e) * Math.sin(E);
+  const v = Math.atan2(yv, xv) / RAD, r = Math.sqrt(xv * xv + yv * yv);
+  const lon = ((v + el.w(d)) % 360 + 360) % 360;
+  return { x: r * Math.cos(lon * RAD), y: r * Math.sin(lon * RAD) };
+}
+function sunLon(d) {
+  const el = EL.sun, e = el.e(d);
+  const E = eccAnom(el.M(d), e);
+  const xv = Math.cos(E) - e, yv = Math.sqrt(1 - e * e) * Math.sin(E);
+  const v = Math.atan2(yv, xv) / RAD;
+  return ((v + el.w(d)) % 360 + 360) % 360;
+}
+function planetLon(key, d) {
+  const p = orbXYZ(EL[key], d), s = sunVec(d);
+  return ((Math.atan2(p.y + s.y, p.x + s.x) / RAD) % 360 + 360) % 360;
+}
+function moonLon(d) {
+  const m = orbXYZ(EL.moon, d);
+  let lon = ((Math.atan2(m.y, m.x) / RAD) % 360 + 360) % 360;
+  const el = EL.moon;
+  const Ls = el.M(d) + el.w(d), Lm = el.M(d) + el.w(d) + el.N(d);
+  const D = Lm - Ls, F = Lm - el.N(d), Ms = el.M(d), Mm = el.M(d);
+  const corr = [
+    [-1.274, Mm - 2 * D], [0.658, 2 * D], [-0.186, Ms], [-0.059, 2 * Mm - 2 * D],
+    [-0.057, Mm - 2 * D + Ms], [0.053, Mm + 2 * D], [0.046, 2 * D - Ms],
+    [0.041, Mm - Ms], [-0.035, D], [-0.031, Mm + Ms], [-0.015, 2 * F - 2 * D], [0.011, Mm - 4 * D]
+  ];
+  for (const [c, arg] of corr) lon += c * Math.sin(arg * RAD);
+  return ((lon % 360) + 360) % 360;
+}
+function planetsEphemeris(d) {
+  const defs = [
+    ["Soleil","☉","sun"], ["Lune","☽","moon"], ["Mercure","☿","mercury"], ["Vénus","♀","venus"],
+    ["Mars","♂","mars"], ["Jupiter","♃","jupiter"], ["Saturne","♄","saturn"],
+    ["Uranus","♅","uranus"], ["Neptune","♆","neptune"], ["Pluton","♇","pluto"]
+  ];
+  return defs.map(([name, g, key]) => {
+    const lon = key === "moon" ? moonLon(d) : key === "sun" ? sunLon(d) : planetLon(key, d);
+    let retro = false;
+    if (key !== "moon" && key !== "sun") {
+      const dLon = ((planetLon(key, d + 0.5) - lon + 540) % 360) - 180;
+      retro = dLon < 0;
+    }
+    return { name, g, lon, retro };
+  });
+}
+
+function wheelSVG(planets, now) {
+  const S = 340, C = S / 2, R = C - 6;
+  const bandIn = R * 0.76, pl1 = R * 0.55, pl2 = R * 0.42;
+  const pos = (lon, r) => {
+    const a = (180 - lon) * RAD;
+    return { x: C + r * Math.cos(a), y: C - r * Math.sin(a), a };
+  };
+  let s = '<svg viewBox="0 0 ' + S + ' ' + S + '" xmlns="http://www.w3.org/2000/svg">';
+  s += '<circle cx="' + C + '" cy="' + C + '" r="' + R + '" fill="#241c16" stroke="#3a2f26"/>';
+  s += '<circle cx="' + C + '" cy="' + C + '" r="' + bandIn + '" fill="#191410" stroke="#3a2f26"/>';
+  s += '<circle cx="' + C + '" cy="' + C + '" r="' + (pl2 - 18) + '" fill="none" stroke="#3a2f26"/>';
+  for (let i = 0; i < 12; i++) {
+    const a1 = pos(i * 30, bandIn), a2 = pos(i * 30, R);
+    s += '<line x1="' + a1.x.toFixed(1) + '" y1="' + a1.y.toFixed(1) + '" x2="' + a2.x.toFixed(1) + '" y2="' + a2.y.toFixed(1) + '" stroke="#3a2f26"/>';
+    const g = pos(i * 30 + 15, (bandIn + R) / 2);
+    s += '<text x="' + g.x.toFixed(1) + '" y="' + (g.y + 6).toFixed(1) + '" text-anchor="middle" font-size="17" fill="#b8a48e">' + SIGNS[i].s + '</text>';
+  }
+  for (let d = 0; d < 360; d += 10) {
+    const r1 = d % 30 === 0 ? bandIn : bandIn + (R - bandIn) * 0.55;
+    const p1 = pos(d, r1), p2 = pos(d, bandIn);
+    s += '<line x1="' + p1.x.toFixed(1) + '" y1="' + p1.y.toFixed(1) + '" x2="' + p2.x.toFixed(1) + '" y2="' + p2.y.toFixed(1) + '" stroke="#3a2f26" stroke-width="0.6"/>';
+  }
+  const sorted = planets.slice().sort((p, q) =>
+    (((p.lon - q.lon + 540) % 360) - 180) === 0 ? 0 : (((p.lon - q.lon + 540) % 360) - 180));
+  let prevRing = 0, prevLon = -999;
+  for (const p of sorted) {
+    const diff = Math.abs(((p.lon - prevLon + 540) % 360) - 180);
+    const ring = diff < 10 ? 1 - prevRing : 0;
+    prevRing = ring; prevLon = p.lon;
+    const r = ring === 0 ? pl1 : pl2;
+    const pt = pos(p.lon, r);
+    const tick1 = pos(p.lon, bandIn), tick2 = pos(p.lon, r + 14);
+    s += '<line x1="' + tick1.x.toFixed(1) + '" y1="' + tick1.y.toFixed(1) + '" x2="' + tick2.x.toFixed(1) + '" y2="' + tick2.y.toFixed(1) + '" stroke="#5a4a3c" stroke-width="0.8"/>';
+    const deg = Math.floor(((p.lon % 360) + 360) % 360 % 30);
+    s += '<text x="' + pt.x.toFixed(1) + '" y="' + (pt.y + 6).toFixed(1) + '" text-anchor="middle" font-size="' + (ring === 0 ? 16 : 13) + '" fill="' + (p.retro ? '#f2a25c' : '#f3e9dc') + '">' + p.g + '</text>';
+    if (p.retro) s += '<text x="' + (pt.x + 10).toFixed(1) + '" y="' + (pt.y - 4).toFixed(1) + '" text-anchor="middle" font-size="9" fill="#f2a25c">℞</text>';
+    else s += '<text x="' + (pt.x + 12).toFixed(1) + '" y="' + (pt.y - 2).toFixed(1) + '" text-anchor="middle" font-size="8" fill="#b8a48e">' + deg + '°</text>';
+  }
+  s += '<text x="' + C + '" y="' + (C - 4) + '" text-anchor="middle" font-size="11" fill="#b8a48e">' + now.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + '</text>';
+  s += '<text x="' + C + '" y="' + (C + 12) + '" text-anchor="middle" font-size="10" fill="#7d6d5c">Cherbourg</text>';
+  s += '</svg>';
+  return s;
+}
+
+function render() {
+  const now = new Date();
+  document.getElementById("wheel").innerHTML = wheelSVG(planetsEphemeris(now.getTime() / 86400000 - 10956), now);
+}
+render();
+setInterval(render, 60000);
+</script>
+</body>
+</html>
